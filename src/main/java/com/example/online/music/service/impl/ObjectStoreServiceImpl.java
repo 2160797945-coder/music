@@ -37,6 +37,11 @@ public class ObjectStoreServiceImpl implements ObjectStoreService {
     }
 
 
+    @Override
+    public void deleteFile(String objectName) {
+        ossClient.deleteObject(BUCKET_NAME, objectName);
+    }
+
     private String getAccessibleUrl(String eTag, String objectName) {
         return "https://" + BUCKET_NAME + "." + ENDPOINT + "/" + objectName;
     }

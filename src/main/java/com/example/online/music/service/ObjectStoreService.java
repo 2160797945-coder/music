@@ -18,4 +18,6 @@ public interface ObjectStoreService {
      * @throws IOException 有可能抛出IO异常
      */
     public String uploadFile(String dirName, String objectName, MultipartFile file) throws IOException;
+
+    public void deleteFile(String objectName);
 }

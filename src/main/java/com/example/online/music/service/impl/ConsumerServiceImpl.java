@@ -12,6 +12,8 @@ import com.example.online.music.model.request.ConsumerRequest;
 import com.example.online.music.service.ConsumerService;
 import com.example.online.music.service.ObjectStoreService;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,9 +25,13 @@ import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import java.util.UUID;
 
 @Service
 public class ConsumerServiceImpl extends ServiceImpl<ConsumerMapper, Consumer> implements ConsumerService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ConsumerServiceImpl.class);
 
     @Autowired
     private ConsumerMapper consumerMapper;
@@ -81,11 +87,31 @@ public class ConsumerServiceImpl extends ServiceImpl<ConsumerMapper, Consumer> i
 
     @Override
     public R updatePassword(ConsumerRequest updatePasswordRequest) {
-
+        // Check 1: 三字段非空
+        if (updatePasswordRequest == null
+                || StringUtils.isBlank(updatePasswordRequest.getUsername())
+                || StringUtils.isBlank(updatePasswordRequest.getOldPassword())
+                || StringUtils.isBlank(updatePasswordRequest.getPassword())) {
+            return R.error("用户名、旧密码和新密码不能为空");
+        }
+        // Check 2: 新密码长度下限
+        if (updatePasswordRequest.getPassword().length() < 6) {
+            return R.warning("新密码至少 6 位");
+        }
+        // Check 3: 新旧密码不能相同（内存比较，不查 DB）
+        if (Objects.equals(updatePasswordRequest.getPassword(), updatePasswordRequest.getOldPassword())) {
+            return R.warning("新密码不能与旧密码相同");
+        }
+        // Check 4: 旧密码必须能登入（查 DB）
         if (!this.verityPasswd(updatePasswordRequest.getUsername(), updatePasswordRequest.getOldPassword())) {
-            return R.error("密码输入错误");
+            return R.error("旧密码错误");
+        }
+        // Check 5: id 必须存在
+        if (updatePasswordRequest.getId() == null) {
+            return R.error("用户不存在");
         }
 
+        // 写库
         Consumer consumer = new Consumer();
         consumer.setId(updatePasswordRequest.getId());
         String secretPassword = DigestUtils.md5DigestAsHex((Constants.SALT + updatePasswordRequest.getPassword()).getBytes(StandardCharsets.UTF_8));
@@ -100,34 +126,55 @@ public class ConsumerServiceImpl extends ServiceImpl<ConsumerMapper, Consumer> i
 
     @Override
     public R updateUserAvator(MultipartFile avatorFile, int id) {
-        String fileName = System.currentTimeMillis() + "-" + avatorFile.getOriginalFilename();
-        //路径 他这个会根据你的系统获取对应的文件分隔符
-        /*String filePath = Constants.ASSETS_PATH + System.getProperty("file.separator") + "img" + System.getProperty("file.separator") + "avatorImages";
-        File file = new File(filePath);
-        if (!file.exists() && !file.mkdir()) {
-            return R.fatal("创建文件失败");
+        // Step 1: 服务端 MIME + 大小校验
+        String extension = validateAvatar(avatorFile);
+        if (extension == null) {
+            return R.error("头像只支持 JPG、PNG、GIF 格式,且大小不超过 2MB");
         }
-        File dest = new File(filePath + System.getProperty("file.separator") + fileName);
-        String imgPath = "/img/avatorImages/" + fileName;
-        try {
-            avatorFile.transferTo(dest);
-        } catch (IOException e) {
-            return R.fatal("上传失败" + e.getMessage());
-        }*/
+
+        // Step 2: OSS 上传
         String imgPath;
         try {
-            imgPath = oss.uploadFile("avatorImages", fileName, avatorFile);
+            imgPath = uploadAvatar(avatorFile, extension);
         } catch (IOException e) {
+            LOG.warn("头像上传 OSS 失败 id={}", id, e);
             return R.fatal("文件上传失败!");
         }
+
+        // Step 3: 写 DB
         Consumer consumer = new Consumer();
         consumer.setId(id);
         consumer.setAvator(imgPath);
         if (consumerMapper.updateById(consumer) > 0) {
             return R.success("上传成功", imgPath);
-        } else {
-            return R.error("上传失败");
         }
+
+        // Step 4: DB 写失败，清理 OSS 上的孤儿文件（尽力而为）
+        try {
+            oss.deleteFile(imgPath);
+        } catch (Exception e) {
+            LOG.warn("OSS 孤儿文件清理失败,需手动处理 path={}", imgPath, e);
+        }
+        return R.error("上传失败");
+    }
+
+    private String validateAvatar(MultipartFile file) {
+        // 1. 非空 + 大小 ≤ 2MB
+        if (file == null || file.isEmpty() || file.getSize() > 2 * 1024 * 1024) {
+            return null;
+        }
+        // 2. MIME 头校验
+        String contentType = file.getContentType();
+        if (contentType == null) return null;
+        if (contentType.equals("image/jpeg")) return "jpg";
+        if (contentType.equals("image/png")) return "png";
+        if (contentType.equals("image/gif")) return "gif";
+        return null;
+    }
+
+    private String uploadAvatar(MultipartFile avatarFile, String extension) throws IOException {
+        String fileName = UUID.randomUUID() + "." + extension;
+        return oss.uploadFile("avatorImages", fileName, avatarFile);
     }
 
     @Override
