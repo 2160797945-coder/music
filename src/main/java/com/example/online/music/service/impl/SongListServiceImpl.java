@@ -1,6 +1,7 @@
 package com.example.online.music.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.online.music.common.R;
 import com.example.online.music.mapper.SongListMapper;
@@ -15,7 +16,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class SongListServiceImpl extends ServiceImpl<SongListMapper, SongList> implements SongListService {
@@ -69,6 +72,22 @@ public class SongListServiceImpl extends ServiceImpl<SongListMapper, SongList> i
         } else {
             return R.error("删除失败");
         }
+    }
+
+    @Override
+    public R songListPageLikeKeyword(int pageNum, int pageSize, String keyword) {
+        Page<SongList> page = new Page<>(pageNum, pageSize);
+        QueryWrapper<SongList> wrapper = new QueryWrapper<>();
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            wrapper.and(w -> w.like("title", keyword.trim())
+                              .or().like("introduction", keyword.trim())
+                              .or().like("style", keyword.trim()));
+        }
+        Page<SongList> result = songListMapper.selectPage(page, wrapper);
+        Map<String, Object> data = new HashMap<>();
+        data.put("list", result.getRecords());
+        data.put("total", result.getTotal());
+        return R.success("查询成功", data);
     }
 
     @Override

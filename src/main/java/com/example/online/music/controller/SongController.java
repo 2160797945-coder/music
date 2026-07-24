@@ -68,6 +68,20 @@ public class SongController {
         return songService.songOfSingerName('%' + name + '%');
     }
 
+    // 返回指定歌曲名的歌曲（用户端搜索用，匹配 name 字段：歌手名-歌名）
+    @GetMapping("/song/likeName/detail")
+    public R songOfLikeName(@RequestParam String name) {
+        return songService.songOfLikeName('%' + name + '%');
+    }
+
+    // 按歌曲名分页搜索（用户端用，避免与管理端 /song/page 路径冲突）
+    @GetMapping("/song/likeName/page")
+    public R songPage(@RequestParam(defaultValue = "1") int pageNum,
+                      @RequestParam(defaultValue = "10") int pageSize,
+                      @RequestParam(required = false) String keyword) {
+        return songService.songPage(pageNum, pageSize, keyword);
+    }
+
     // 更新歌曲信息
     @PostMapping("/song/update")
     public R updateSongMsg(@RequestBody SongRequest updateSongRequest) {

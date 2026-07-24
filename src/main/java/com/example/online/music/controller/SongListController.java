@@ -52,6 +52,14 @@ public class SongListController {
         return songListService.likeTitle('%' + title + '%');
     }
 
+    // 歌单多字段联合搜索 + 后端分页
+    @GetMapping("/songList/page/likeKeyword")
+    public R songListPageLikeKeyword(@RequestParam(defaultValue = "1") int pageNum,
+                                     @RequestParam(defaultValue = "10") int pageSize,
+                                     @RequestParam(required = false) String keyword) {
+        return songListService.songListPageLikeKeyword(pageNum, pageSize, keyword);
+    }
+
     // 返回指定类型的歌单
     @GetMapping("/songList/style/detail")
     public R songListOfStyle(@RequestParam String style) {

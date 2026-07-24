@@ -25,4 +25,6 @@ public interface SongListService extends IService<SongList> {
     R likeStyle(String style);
 
     R deleteSongListBatch(List<String> idList);
+
+    R songListPageLikeKeyword(int pageNum, int pageSize, String keyword);
 }
